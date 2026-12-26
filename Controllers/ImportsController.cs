@@ -31,7 +31,8 @@ public class ImportsController : ControllerBase
         try
         {
             using Stream fileStream = request.File!.OpenReadStream();
-            ImportBatchDto batch = await _importService.UploadAsync(request.File.FileName, fileStream, CurrentUserId);
+            ImportBatchDto batch = await _importService.UploadAsync(
+                request.File.FileName, fileStream, CurrentUserId, HttpContext.RequestAborted);
 
             return AcceptedBatch(batch);
         }
@@ -235,6 +236,7 @@ public class ImportsController : ControllerBase
             ImportErrorType.TooLarge => StatusCodes.Status413PayloadTooLarge,
             ImportErrorType.Unsupported => StatusCodes.Status415UnsupportedMediaType,
             ImportErrorType.Locked => StatusCodes.Status409Conflict,
+            ImportErrorType.Unavailable => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status400BadRequest
         };
 

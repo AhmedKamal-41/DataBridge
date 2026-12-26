@@ -14,6 +14,8 @@ DataBridge_chat*.txt
 bin/
 obj/
 checks/
+infra/
+.aws-sam/
 scripts/
 compose*.yaml
 Dockerfile
