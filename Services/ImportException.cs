@@ -5,7 +5,8 @@ public enum ImportErrorType
     Invalid,
     TooLarge,
     Unsupported,
-    Locked
+    Locked,
+    Unavailable
 }
 
 // Thrown when an import breaks a business rule. The service does not know about

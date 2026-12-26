@@ -33,15 +33,19 @@ public class ImportService : IImportService, IImportJobWork
     private readonly DataBridgeDbContext _db;
     private readonly long _maxUploadBytes;
     private readonly IImportJobQueue _jobQueue;
+    private readonly AwsUploadPreflight? _preflight;
 
-    public ImportService(DataBridgeDbContext db, IConfiguration configuration, IImportJobQueue jobQueue)
+    public ImportService(DataBridgeDbContext db, IConfiguration configuration, IImportJobQueue jobQueue,
+        AwsUploadPreflight? preflight = null)
     {
+        _preflight = preflight;
         _db = db;
         _jobQueue = jobQueue;
         _maxUploadBytes = configuration.GetValue("Import:MaxUploadBytes", DefaultMaxUploadBytes);
     }
 
-    public async Task<ImportBatchDto> UploadAsync(string fileName, Stream fileStream, string actorId)
+    public async Task<ImportBatchDto> UploadAsync(string fileName, Stream fileStream, string actorId,
+        CancellationToken cancellationToken = default)
     {
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
 
@@ -65,7 +69,15 @@ public class ImportService : IImportService, IImportJobWork
         }
 
         using var fileCopy = new MemoryStream();
-        await fileStream.CopyToAsync(fileCopy);
+        await fileStream.CopyToAsync(fileCopy, cancellationToken);
+        byte[] content = fileCopy.ToArray();
+
+        // Guest demos stay local. Never hold a SQL transaction open across network calls.
+        if (!isGuest && _preflight != null)
+        {
+            await _preflight.ValidateAsync(extension, content, cancellationToken);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
 
         DateTime now = DateTime.UtcNow;
 
@@ -76,7 +88,7 @@ public class ImportService : IImportService, IImportJobWork
             OriginalHeadersJson = "[]",
             Status = ImportBatchStatus.Pending,
             UploadedAtUtc = now,
-            File = new ImportBatchFile { Content = fileCopy.ToArray() },
+            File = new ImportBatchFile { Content = content },
             Job = new ImportBatchJob
             {
                 Kind = ImportJobKind.Parse,

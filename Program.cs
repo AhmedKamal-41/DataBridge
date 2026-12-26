@@ -127,6 +127,7 @@ builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddScoped<BrowserSession>();
 builder.Services.AddScoped<GuestWorkspaceService>();
+builder.Services.AddAwsUploadPreflight(builder.Configuration);
 builder.Services.AddScoped<ImportService>();
 builder.Services.AddScoped<IImportService>(services => services.GetRequiredService<ImportService>());
 builder.Services.AddScoped<IImportJobWork>(services => services.GetRequiredService<ImportService>());

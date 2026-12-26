@@ -5,7 +5,8 @@ namespace DataBridge.Interfaces;
 public interface IImportService
 {
     // Saves the file and a pending batch, then queues the parsing job.
-    Task<ImportBatchDto> UploadAsync(string fileName, Stream fileStream, string actorId);
+    Task<ImportBatchDto> UploadAsync(string fileName, Stream fileStream, string actorId,
+        CancellationToken cancellationToken = default);
 
     // Returns null when the batch does not exist.
     Task<ImportBatchDto?> GetBatchAsync(int batchId);

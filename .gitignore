@@ -481,6 +481,12 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
+# Local SAM build and deploy settings
+.aws-sam/
+samconfig.toml
+samconfig.yaml
+__pycache__/
+
 # DataBridge: local secrets and chat exports must never be committed
 secrets/
 .env.*

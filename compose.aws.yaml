@@ -1,0 +1,8 @@
+# Optional overlay for a host with an AWS workload role. Only the app needs AWS.
+services:
+  app:
+    environment:
+      Import__AwsPreflight__Enabled: "true"
+      Import__AwsPreflight__Region: ${DATABRIDGE_AWS_REGION:?Set the AwsRegion stack output}
+      Import__AwsPreflight__Bucket: ${DATABRIDGE_UPLOAD_BUCKET:?Set the UploadBucketName stack output}
+      Import__AwsPreflight__FunctionName: ${DATABRIDGE_VALIDATOR:?Set the ValidatorFunctionName stack output}

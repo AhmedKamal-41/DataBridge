@@ -72,6 +72,9 @@ application data, the uploaded files, the Identity tables, and the Hangfire queu
 
 ## Key features
 
+- **Optional AWS upload validation** — check member files in a private S3 bucket with Lambda before
+  staging. CloudWatch tracks rejected files, invocation errors and latency.
+  [Setup and failure handling](docs/aws-upload-validation.md). Local mode remains the default.
 - **CSV and Excel import** — up to 5 MiB by default, with original cells kept exactly as uploaded and
   source row numbers that match the file.
 - **Column mapping** — file headers are matched to customer fields automatically when the names
@@ -200,6 +203,7 @@ flowchart TB
     SQL -->|"dequeue"| Worker
     Worker --> Services
     Services -->|"question and filter schema only"| OpenAI
+    Services -->|"optional member upload check"| AWS["Private S3 · Lambda · CloudWatch"]
     Migrate -->|"before app starts"| SQL
 ```
 
@@ -216,7 +220,11 @@ A batch moves through four statuses: `Pending`, `Uploaded`, `ReadyForReview`, an
 ```mermaid
 flowchart TD
     A["POST /api/imports<br/>.csv or .xlsx"] --> B["Check extension and size<br/>guests also reserve quota"]
-    B --> C["Save file, batch, and job<br/>status: Pending, returns 202"]
+    B --> A1{"Member upload with AWS enabled?"}
+    A1 -->|yes| A2["Check file in Lambda, remove temporary S3 object"]
+    A2 -->|rejected or unavailable| A3["Return 400 or 503 before creating a batch"]
+    A2 -->|accepted| C
+    A1 -->|no| C["Save file, batch, and job<br/>status: Pending, returns 202"]
     C --> D["Parse job<br/>read headers and rows, save in groups of 500"]
     D -->|"bad file"| X["Job failed with a clear error<br/>no retries"]
     D --> E["Status: Uploaded"]
@@ -445,8 +453,9 @@ The directory after the commit, with AI-assisted search and manual filters above
 
 ## Testing strategy
 
-There is no .NET unit test project. Testing is done by scripts that run against the real app and a real
-SQL Server, using synthetic data. Run them from the repo root with Python 3 and a running stack.
+The [AWS checks](docs/aws-upload-validation.md#offline-checks) use fake SDK clients, in-memory EF
+and synthetic workbooks. The regression scripts below run against the real app and SQL Server
+with synthetic data. Run them from the repo root with Python 3 and a running stack.
 `import_10k.py`, `recovery.py`, and `guest_access.py` also need the admin password file to still exist.
 
 | Check | What it covers |
@@ -574,7 +583,7 @@ Examples are in [`DataBridge.http`](DataBridge.http). Writes need the antiforger
 | `POST` | `/account/guest` | none | Redeems the token and starts a guest session; rate limited |
 | `GET` | `/api/customers` | any | Paged customers, filtered by `location` and `status` |
 | `POST` | `/api/customers/search/ai` | any | Turns a question into filters and searches; guests get 5 |
-| `POST` | `/api/imports` | Admin, Guest | Multipart upload; returns `202` |
+| `POST` | `/api/imports` | Admin, Guest | Multipart upload returns `202` after acceptance. Optional AWS preflight can reject a file before staging or return `503` if unavailable |
 | `GET` | `/api/imports` | Admin, Reviewer, Guest | Paged batches |
 | `GET` | `/api/imports/{batchId}` | Admin, Reviewer, Guest | One batch with its job progress |
 | `GET` | `/api/imports/{batchId}/rows` | Admin, Reviewer, Guest | Paged rows with issues and field changes |
@@ -702,6 +711,7 @@ App settings. In Compose, use double underscores, either as an environment varia
 | `OpenAI__Model` | yes | Set by `appsettings.json` and Compose |
 | `OpenAI__BaseUrl` | yes | Defaults to `https://api.openai.com/v1/` |
 | `OpenAI__TimeoutSeconds` | no | Defaults to `20` |
+| `Import__AwsPreflight__Enabled` | no | Defaults to `false`. [AWS settings and Compose overlay](docs/aws-upload-validation.md) |
 | `Import__MaxUploadBytes` | no | Defaults to `5242880` (5 MiB). Guests are limited to 1 MiB regardless |
 | `OpenAI__MaxCallsPerDay` | no | Shared daily cap on paid AI calls. Defaults to `1000` |
 | `Import__RawFileRetention__Enabled`, `__Days` | no | Raw file cleanup. Defaults to `false` and `90` |
@@ -739,6 +749,7 @@ DataBridge/
 │   └── DataBridgeApiClient.cs   HTTP client the Blazor pages use
 ├── .github/workflows/ci.yml     Build, package audit, and regression checks
 ├── checks/                      API, recovery, AI, guest, production, and browser checks
+├── infra/aws/                   Optional SAM stack, validator and tests
 ├── deploy/Caddyfile             HTTPS reverse proxy for the production setup
 ├── docs/                        Logo, badges, screenshots, test results, and production guide
 ├── scripts/                     Secrets setup and production SQL logins
